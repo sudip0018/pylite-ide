@@ -1,0 +1,305 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no">
+    <title>PyLite IDE</title>
+    
+    <!-- PWA Meta Tags -->
+    <meta name="theme-color" content="#0d1117">
+    <link rel="manifest" href="data:application/json;base64,ewogICJuYW1lIjogIlB5TGl0ZSBJREUiLAogICJzaG9ydF9uYW1lIjogIlB5TGl0ZSIsCiAgInN0YXJ0X3VybCI6ICIuIiwKICAiZGlzcGxheSI6ICJzdGFuZGFsb25lIiwKICAmYmFja2dyb3VuZF9jb2xvciI6ICIjMGQxMTE3IiwKICAidGhlbWVfY29sb3IiOiAiIzBkMTExNyIKfQ==">
+
+    <!-- Dependencies -->
+    <link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/codemirror/5.65.13/codemirror.min.css">
+    <link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/codemirror/5.65.13/theme/dracula.min.css">
+    <script src="https://cdnjs.cloudflare.com/ajax/libs/codemirror/5.65.13/codemirror.min.js"></script>
+    <script src="https://cdnjs.cloudflare.com/ajax/libs/codemirror/5.65.13/mode/python/python.min.js"></script>
+
+    <style>
+        :root {
+            --bg: #0d1117;
+            --header-bg: #161b22;
+            --sidebar-bg: #010409;
+            --border: #30363d;
+            --text: #c9d1d9;
+            --accent: #238636;
+            --error: #f85149;
+            --hover: #21262d;
+        }
+
+        * { box-sizing: border-box; }
+
+        body {
+            margin: 0;
+            background: var(--bg);
+            color: var(--text);
+            font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Helvetica, Arial, sans-serif;
+            display: flex;
+            flex-direction: column;
+            height: 100vh;
+            overflow: hidden;
+        }
+
+        header {
+            background: var(--header-bg);
+            padding: 10px 16px;
+            display: flex;
+            align-items: center;
+            justify-content: space-between;
+            border-bottom: 1px solid var(--border);
+            z-index: 20;
+        }
+
+        .logo {
+            font-weight: bold;
+            display: flex;
+            align-items: center;
+            gap: 8px;
+            font-size: 1.1rem;
+        }
+
+        .controls {
+            display: flex;
+            gap: 10px;
+        }
+
+        button {
+            background: var(--accent);
+            border: none;
+            color: white;
+            padding: 8px 16px;
+            border-radius: 6px;
+            font-weight: bold;
+            cursor: pointer;
+            font-size: 13px;
+            display: flex;
+            align-items: center;
+            gap: 6px;
+            transition: background 0.2s;
+        }
+
+        button.secondary {
+            background: #21262d;
+            border: 1px solid var(--border);
+        }
+
+        button:disabled { opacity: 0.5; cursor: not-allowed; }
+
+        .main-layout {
+            flex: 1;
+            display: flex;
+            overflow: hidden;
+        }
+
+        #sidebar {
+            width: 220px;
+            background: var(--sidebar-bg);
+            border-right: 1px solid var(--border);
+            display: flex;
+            flex-direction: column;
+            overflow-y: auto;
+        }
+
+        .sidebar-header {
+            padding: 10px;
+            font-size: 11px;
+            text-transform: uppercase;
+            color: #8b949e;
+            font-weight: bold;
+            border-bottom: 1px solid var(--border);
+        }
+
+        .file-item {
+            padding: 8px 12px;
+            font-size: 13px;
+            cursor: pointer;
+            white-space: nowrap;
+            overflow: hidden;
+            text-overflow: ellipsis;
+            display: flex;
+            align-items: center;
+            gap: 8px;
+        }
+
+        .file-item:hover { background: var(--hover); }
+        .file-item.active { background: #1f2937; color: white; border-left: 2px solid #58a6ff; }
+
+        #workspace {
+            flex: 1;
+            display: flex;
+            flex-direction: column;
+            min-width: 0;
+        }
+
+        #editor-container {
+            flex: 1;
+            position: relative;
+        }
+
+        .CodeMirror {
+            height: 100%;
+            font-family: 'Fira Code', monospace;
+            font-size: 14px;
+            background: var(--bg) !important;
+        }
+
+        #terminal {
+            background: #010409;
+            border-top: 1px solid var(--border);
+            padding: 12px;
+            height: 30%;
+            min-height: 120px;
+            overflow-y: auto;
+            font-family: monospace;
+            font-size: 12px;
+            white-space: pre-wrap;
+        }
+
+        .log-info { color: #58a6ff; }
+        .log-success { color: #3fb950; }
+        .log-error { color: var(--error); }
+
+        /* Hidden input for folder selection */
+        #folder-input { display: none; }
+
+        @media (max-width: 600px) {
+            #sidebar { width: 140px; }
+            .logo span { display: none; }
+        }
+    </style>
+</head>
+<body>
+
+<header>
+    <div class="logo">
+        <svg style="color:#3776ab" width="20" height="20" viewBox="0 0 24 24" fill="currentColor"><path d="M12,20C11.6,20 11.2,19.95 10.85,19.85L10.85,19.85C9.4,19.5 8.27,18.3 8.05,16.85L8.05,16.85L6.72,16.85C6.97,19.05 8.75,20.8 10.95,21.08L10.95,21.08C11.3,21.13 11.65,21.15 12,21.15C12.35,21.15 12.7,21.13 13.05,21.08L13.05,21.08C15.25,20.8 17.03,19.05 17.28,16.85L15.95,16.85C15.73,18.3 14.6,19.5 13.15,19.85L13.15,19.85C12.8,19.95 12.4,20 12,20M22,12A10,10 0 0,1 12,22A10,10 0 0,1 2,12A10,10 0 0,1 12,2A10,10 0 0,1 22,12M20,12A8,8 0 0,0 12,4A8,8 0 0,0 4,12A8,8 0 0,0 12,20A8,8 0 0,0 20,12Z"/></svg>
+        <span>PyLite IDE</span>
+    </div>
+    <div class="controls">
+        <input type="file" id="folder-input" webkitdirectory directory multiple>
+        <button class="secondary" onclick="document.getElementById('folder-input').click()">📂 <span>Open Folder</span></button>
+        <button id="run-btn" onclick="runCode()" disabled>▶ <span>Run</span></button>
+    </div>
+</header>
+
+<div class="main-layout">
+    <aside id="sidebar">
+        <div class="sidebar-header">Files</div>
+        <div id="file-list">
+            <div class="file-item italic" style="color:#8b949e; padding: 20px 10px; text-align: center;">
+                No folder opened
+            </div>
+        </div>
+    </aside>
+
+    <div id="workspace">
+        <div id="editor-container">
+            <textarea id="editor-ta">print("Welcome! Open a folder or start coding here.")</textarea>
+        </div>
+        <div id="terminal"></div>
+    </div>
+</div>
+
+<script>
+    let editor;
+    let pyodide;
+    const runBtn = document.getElementById('run-btn');
+    const terminal = document.getElementById('terminal');
+    const fileList = document.getElementById('file-list');
+    const folderInput = document.getElementById('folder-input');
+
+    function log(text, type = 'log') {
+        const div = document.createElement('div');
+        div.className = `log-entry log-${type}`;
+        div.textContent = text;
+        terminal.appendChild(div);
+        terminal.scrollTop = terminal.scrollHeight;
+    }
+
+    function initEditor() {
+        editor = CodeMirror.fromTextArea(document.getElementById("editor-ta"), {
+            mode: "python",
+            theme: "dracula",
+            lineNumbers: true,
+            indentUnit: 4,
+            lineWrapping: true
+        });
+    }
+
+    async function loadPython() {
+        log("Loading Python engine...", "info");
+        const script = document.createElement("script");
+        script.src = "https://cdn.jsdelivr.net/pyodide/v0.25.0/full/pyodide.js";
+        script.onload = async () => {
+            try {
+                pyodide = await loadPyodide();
+                log("Python Ready.", "success");
+                runBtn.disabled = false;
+            } catch (e) {
+                log("Error initializing Python: " + e.message, "error");
+            }
+        };
+        document.body.appendChild(script);
+    }
+
+    // Handle folder selection using the standard file input
+    folderInput.addEventListener('change', (event) => {
+        const files = event.target.files;
+        if (files.length === 0) return;
+
+        fileList.innerHTML = '';
+        const pythonFiles = Array.from(files).filter(file => file.name.endsWith('.py'));
+
+        if (pythonFiles.length === 0) {
+            fileList.innerHTML = '<div class="file-item italic" style="color:#8b949e; padding: 10px; text-align: center;">No .py files found</div>';
+            return;
+        }
+
+        pythonFiles.forEach(file => {
+            const div = document.createElement('div');
+            div.className = 'file-item';
+            div.innerHTML = `🐍 ${file.name}`;
+            div.onclick = (e) => loadFile(file, e.currentTarget);
+            fileList.appendChild(div);
+        });
+
+        log(`Imported ${pythonFiles.length} Python files.`, "success");
+    });
+
+    async function loadFile(file, element) {
+        try {
+            const content = await file.text();
+            editor.setValue(content);
+            
+            // Highlight active file
+            document.querySelectorAll('.file-item').forEach(el => el.classList.remove('active'));
+            element.classList.add('active');
+            
+            log(`Opened: ${file.name}`, "info");
+        } catch (err) {
+            log("Error reading file: " + err.message, "error");
+        }
+    }
+
+    async function runCode() {
+        if (!pyodide) return;
+        terminal.innerHTML = '';
+        const code = editor.getValue();
+        pyodide.setStdout({ batched: (msg) => log(msg) });
+        pyodide.setStderr({ batched: (msg) => log(msg, "error") });
+
+        try {
+            await pyodide.runPythonAsync(code);
+        } catch (e) {
+            log(e.toString(), "error");
+        }
+    }
+
+    window.onload = () => {
+        initEditor();
+        loadPython();
+    };
+</script>
+
+</body>
+</html>
